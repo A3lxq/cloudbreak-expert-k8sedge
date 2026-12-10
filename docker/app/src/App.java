@@ -63,6 +63,86 @@ public class App {
         }
     }
 
+    // sendHtml/page/STYLE_CSS are used ONLY by the plain recon pages (/
+    // and /docs) -- deliberately separate from send(), which every
+    // other route (/sync/import, /admin, /admin/ops) keeps using
+    // completely unchanged: those routes' exact plain-text response
+    // shape is load-bearing (the real player's RCE output, the stolen
+    // Secret JSON, the stack trace hint) and must not become HTML.
+    static void sendHtml(HttpExchange ex, int status, String bodyHtml) throws IOException {
+        byte[] bytes = bodyHtml.getBytes(StandardCharsets.UTF_8);
+        ex.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
+        ex.sendResponseHeaders(status, bytes.length);
+        try (OutputStream os = ex.getResponseBody()) {
+            os.write(bytes);
+        }
+    }
+
+    static String page(String title, String bodyHtml) {
+        return "<!doctype html><html><head><title>" + title + "</title>"
+            + "<link rel=\"stylesheet\" href=\"/style.css\"></head><body>"
+            + "<header class=\"site-header\"><div class=\"header-inner\">"
+            + "<span class=\"brand\">Nimbus Freight</span><span class=\"tag\">fleet-sync internal</span>"
+            + "</div></header><main>" + bodyHtml + "</main></body></html>";
+    }
+
+    // Shared "Nimbus Freight" house CSS -- the same file reused (with
+    // its own per-box accent where relevant) across the other
+    // Cloudbreak Pipeline boxes that have a real web page.
+    static final String STYLE_CSS = """
+        :root {
+          --bg: #f5f6f8;
+          --surface: #ffffff;
+          --border: #dde1e6;
+          --text: #22272e;
+          --text-muted: #5c6670;
+          --brand: #3a5a7a;
+          --brand-dark: #2c4560;
+          --ok-bg: #e5f3e8; --ok-fg: #1f7a3d;
+          --warn-bg: #fdf1dc; --warn-fg: #9a6400;
+          --err-bg: #fbe7e7; --err-fg: #b3261e;
+          --radius: 6px;
+        }
+        * { box-sizing: border-box; }
+        body {
+          margin: 0;
+          background: var(--bg);
+          color: var(--text);
+          font-family: system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+          font-size: 14px;
+          line-height: 1.55;
+        }
+        a { color: var(--brand); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        header.site-header { background: var(--brand); color: #fff; padding: 14px 24px; }
+        header.site-header .header-inner { max-width: 860px; margin: 0 auto; display: flex; align-items: center; gap: 10px; }
+        header.site-header .brand { font-weight: 700; font-size: 16px; color: #fff; }
+        header.site-header .brand::before {
+          content: ""; display: inline-block; width: 18px; height: 18px; margin-right: 8px;
+          border-radius: 4px; background: linear-gradient(135deg, #ffffff88, #ffffff22); vertical-align: -3px;
+        }
+        header.site-header .tag { font-size: 12px; color: #d7e2ec; margin-left: auto; }
+        main { max-width: 860px; margin: 32px auto; padding: 0 24px; }
+        h1 { font-size: 22px; margin: 0 0 6px; }
+        h2 { font-size: 15px; margin: 24px 0 8px; }
+        .meta { color: var(--text-muted); margin: 0 0 18px; }
+        .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 20px; margin-bottom: 16px; }
+        table.ops-table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+        table.ops-table th, table.ops-table td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--border); font-size: 13px; }
+        table.ops-table th { color: var(--text-muted); font-weight: 600; background: #f0f2f5; }
+        table.ops-table tr:last-child td { border-bottom: none; }
+        .pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+        .pill-ok { background: var(--ok-bg); color: var(--ok-fg); }
+        .pill-warn { background: var(--warn-bg); color: var(--warn-fg); }
+        .pill-err { background: var(--err-bg); color: var(--err-fg); }
+        code { background: #eef0f3; border-radius: 4px; padding: 2px 6px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+        pre { background: #eef0f3; border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; overflow-x: auto; white-space: pre-wrap; word-break: break-word; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+        ul.file-list, ul.link-list { list-style: none; margin: 0; padding: 0; }
+        ul.file-list li, ul.link-list li { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
+        ul.file-list li:last-child, ul.link-list li:last-child { border-bottom: none; }
+        .desc { color: var(--text-muted); font-size: 13px; }
+        """;
+
     public static void main(String[] args) throws IOException {
         secret = System.getenv("CTF_SECRET");
         if (secret == null || secret.isEmpty()) {
@@ -72,15 +152,25 @@ public class App {
 
         HttpServer server = HttpServer.create(new InetSocketAddress(5000), 0);
 
-        server.createContext("/", (HttpHandler) ex -> send(ex, 200,
-            "Nimbus Freight -- fleet-sync internal service\n\n" +
-            "See /docs for the API.\n\n" +
-            "<!-- " + flag(1) + " -->\n"));
+        server.createContext("/style.css", (HttpHandler) ex -> {
+            byte[] bytes = STYLE_CSS.getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().set("Content-Type", "text/css; charset=utf-8");
+            ex.sendResponseHeaders(200, bytes.length);
+            try (OutputStream os = ex.getResponseBody()) {
+                os.write(bytes);
+            }
+        });
 
-        server.createContext("/docs", (HttpHandler) ex -> send(ex, 200,
-            "fleet-sync API (internal)\n" +
-            "  POST /sync/import -- import a serialized SyncTask record from a depot handoff\n\n" +
-            flag(2) + "\n"));
+        server.createContext("/", (HttpHandler) ex -> sendHtml(ex, 200, page("fleet-sync",
+            "<h1>fleet-sync <span class=\"pill pill-ok\">internal service</span></h1>"
+            + "<!-- " + flag(1) + " -->"
+            + "<p class=\"meta\">See <a href=\"/docs\">the docs</a> for the API.</p>")));
+
+        server.createContext("/docs", (HttpHandler) ex -> sendHtml(ex, 200, page("fleet-sync docs",
+            "<h1>fleet-sync API (internal)</h1>"
+            + "<div class=\"card\"><p><code>POST /sync/import</code> &mdash; import a serialized "
+            + "SyncTask record from a depot handoff</p></div>"
+            + "<!-- " + flag(2) + " -->")));
 
         server.createContext("/sync/import", (HttpHandler) ex -> {
             if (!"POST".equals(ex.getRequestMethod())) {
