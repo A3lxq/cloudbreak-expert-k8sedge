@@ -2,7 +2,7 @@
 
 ![banner](banner.jpeg)
 
-**Difficulty: Expert tier.** The sixth box of **Cloudbreak Pipeline**,
+**Difficulty: Expert tier.** The fifth box of **Cloudbreak Pipeline**,
 a new 8-tier red-team game -- a separate ladder from
 [The Halcyon Protocol](https://github.com/A3lxq?tab=repositories&q=synnefo-)
 series, telling one escalating cloud-native/DevOps-flavored red-team
