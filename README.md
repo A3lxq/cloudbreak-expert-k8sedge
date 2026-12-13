@@ -27,6 +27,10 @@ doubles as the password for a hidden admin console on the same app.
 backend at all, since the whole point is attacking a real Kubernetes
 API server.
 
+> "This isn't a web bug anymore. This is the cluster talking to
+> itself and nobody listening." — Dana Okafor's note on Ticket 5; see
+> [`STORY.md`](STORY.md) for the full case file.
+
 ## Running it
 
 This box is built and provisioned per-team by
@@ -49,3 +53,7 @@ standalone this way, but flags 6 onward need the real Kubernetes
 RBAC grant (`k8s_secret_exposure` in the box's own spec in
 ctf-orchestrator) that only exists once this box is actually
 provisioned by the orchestrator's Kubernetes backend.
+
+## More
+
+- [`STORY.md`](STORY.md) — the in-universe case file
